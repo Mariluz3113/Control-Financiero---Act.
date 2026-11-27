@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Control de Gastos y Ganancias</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 30px auto; background: #f4f6f8; padding: 0 15px; }
+    .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    .resumen { display: flex; gap: 15px; text-align: center; }
+    .caja { flex: 1; padding: 15px; border-radius: 6px; color: white; font-weight: bold; font-size: 18px; }
+    .ing { background: #2ecc71; }
+    .gas { background: #e74c3c; }
+    .net { background: #3498db; }
+    form, .filtro { display: flex; gap: 10px; flex-wrap: wrap; }
+    input, select, button { padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; }
+    button { background: #2c3e50; color: white; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #1a252f; }
+    .btn-edit { background: #f39c12; padding: 5px 10px; }
+    .btn-del { background: #e74c3c; padding: 5px 10px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. BALANCE -->
+  <div class="card">
+    <h2>📊 Resumen del Comercio</h2>
+    <div class="resumen">
+      <div class="caja ing">Ingresos<br><span id="ingresos">$0</span></div>
+      <div class="caja gas">Gastos<br><span id="gastos">$0</span></div>
+      <div class="caja net">Ganancia Neta<br><span id="neta">$0</span></div>
+    </div>
+  </div>
+
+  <!-- 2. FORMULARIO CREAR (POST) -->
+  <div class="card">
+    <h3>➕ Nuevo Movimiento</h3>
+    <form id="form-crear">
+      <select id="tipo">
+        <option value="INGRESO">Ingreso</option>
+        <option value="GASTO">Gasto</option>
+      </select>
+      <input type="number" id="monto" placeholder="Monto ($)" required>
+      <input type="text" id="categoria" placeholder="Categoría (ej. Ventas)" required>
+      <input type="text" id="descripcion" placeholder="Descripción">
+      <button type="submit">Guardar</button>
+    </form>
+  </div>
+
+  <!-- 3. FILTRO Y TABLA (GET, PUT, DELETE) -->
+  <div class="card">
+    <div class="filtro">
+      <input type="text" id="buscar-cat" placeholder="Filtrar por categoría...">
+      <button type="button" onclick="cargarDatos()">Filtrar</button>
+      <button type="button" style="background:#7f8c8d" onclick="limpiarFiltro()">Ver Todos</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Tipo</th>
+          <th>Categoría</th>
+          <th>Descripción</th>
+          <th>Monto</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla"></tbody>
+    </table>
+  </div>
+
+  <script>
+    // GET: Cargar datos y balance desde /api/transacciones
+    async function cargarDatos() {
+      const cat = document.getElementById('buscar-cat').value.trim();
+      const url = cat 
+        ? `/api/transacciones?categoria=${encodeURIComponent(cat)}` 
+        : '/api/transacciones';
+      
+      const res = await fetch(url);
+      const data = await res.json();
+
+      document.getElementById('ingresos').textContent = `$${data.Balance.totalIngresos}`;
+      document.getElementById('gastos').textContent = `$${data.Balance.totalGastos}`;
+      document.getElementById('neta').textContent = `$${data.Balance.gananciaNeta}`;
+
+      const tabla = document.getElementById('tabla');
+      tabla.innerHTML = '';
+
+      for (const t of data.transacciones) {
+        tabla.innerHTML += `
+          <tr>
+            <td>${t.id}</td>
+            <td><strong>${t.tipo}</strong></td>
+            <td>${t.categoria}</td>
+            <td>${t.descripcion}</td>
+            <td>$${t.monto}</td>
+            <td>
+              <button type="button" class="btn-edit" onclick="editar(${t.id}, ${t.monto})">Editar $</button>
+              <button type="button" class="btn-del" onclick="eliminar(${t.id})">Borrar</button>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    // Limpiar el buscador y mostrar todo de nuevo
+    function limpiarFiltro() {
+      document.getElementById('buscar-cat').value = '';
+      cargarDatos();
+    }
+
+    // POST: Crear nuevo movimiento
+    document.getElementById('form-crear').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await fetch('/api/transacciones', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tipo: document.getElementById('tipo').value,
+          monto: document.getElementById('monto').value,
+          categoria: document.getElementById('categoria').value,
+          descripcion: document.getElementById('descripcion').value
+        })
+      });
+      e.target.reset();
+      cargarDatos();
+    });
+
+    // PUT: Editar monto
+    async function editar(id, montoActual) {
+      const nuevoMonto = prompt("Ingresa el nuevo monto:", montoActual);
+      if (!nuevoMonto) return;
+      await fetch(`/api/transacciones/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ monto: Number(nuevoMonto) })
+      });
+      cargarDatos();
+    }
+
+    // DELETE: Eliminar movimiento
+    async function eliminar(id) {
+      if (!confirm("¿Seguro que quieres borrar este movimiento?")) return;
+      await fetch(`/api/transacciones/${id}`, { method: 'DELETE' });
+      cargarDatos();
+    }
+
+    // Iniciar cargando todos los datos
+    cargarDatos();
+  </script>
+</body>
+</html>
+
